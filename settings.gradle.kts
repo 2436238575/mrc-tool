@@ -26,5 +26,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "mrc-tool"
+rootProject.name = "mirrorchyan-ops"
 include(":app")

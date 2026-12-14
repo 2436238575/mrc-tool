@@ -1,21 +1,25 @@
-# MRC Tool
+# MirrorChyan
 
 面向 MirrorChyan 的 Android 原生小工具：查询订单 / CDK 基础信息、查看 ops 后台该 CDK 的下载记录，并在有权限时重置下载限额。
 
 ## 功能
 
-- 公开订单查询：支持 24 位 CDK 与 WeN / ALN 开头的订单号；无法自动判断时由用户选择查询类型。
+- 公开订单查询：支持 24 位 CDK 与 WeN / ALN 开头的订单号；只有无法自动判断时才弹窗让用户选择查询类型。
+- 首页 / 我的两个 Tab：我的页面展示 GitHub 头像、账号、角色与 ops 权限，并承接登录 / 重新登录 / 本地退出。
 - ops 登录：应用内 WebView 完成 GitHub OAuth，换取 ops 会话；会话保存在本机，重启后仍有效。
-- 下载记录：登录后自动用订单响应中的 CDK 拉取最近 25 条下载记录，展示资源、版本、时间、文件大小、IP 与客户端标识。
+- 下载记录：订单查询后通过“查看下载记录”进入二级页面，进入时再查询最近 25 条；版本与时间分行标注，长按任意记录可一次性隐藏或显示全部 IP 行。
+- 订单详情：CDK 改为长按整块区域复制，不再使用右侧复制按钮。
 - 重置下载限额：二次确认后调用 recover 接口；按 `/auth/me` 返回的权限决定是否允许操作。
-- Material 3 Expressive 界面：`MaterialExpressiveTheme`、expressive 动效、8 档形状、动态取色、深色模式与 edge-to-edge。
+- Material 3 Expressive 界面：`MaterialExpressiveTheme`、expressive 动效、8 档形状、动态取色、深色模式、折叠标题与 edge-to-edge。
+- 自适应图标背景：Android 12+ 使用系统动态色（`system_accent1_100` / 夜间 `system_accent1_700`），低版本回退到静态浅 / 深色。
 
 ## 技术栈
 
 - Kotlin 2.4.21，AGP 9.5.0（内置 Kotlin），Gradle 9.8.0，JDK 21
 - compileSdk 37 + minor 1（37.1），targetSdk 37，minSdk 28
 - Compose BOM alpha 2026.11.00（material3 1.5.0-rc01）
-- OkHttp 5.5.1 + Gson 2.11.0，MVVM + StateFlow，单 Activity、单模块、手动依赖容器
+- OkHttp 5.5.1 + Gson 2.11.0 + Coil 3.6.3（GitHub 头像），MVVM + StateFlow，单 Activity、单模块、手动依赖容器
+- applicationId / namespace：`org.example.mirrorchyan_ops`
 
 ## 构建与测试
 
