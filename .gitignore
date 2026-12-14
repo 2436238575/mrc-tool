@@ -1,9 +1,3 @@
-# 敏感信息：抓包文件永不入库
-*.har
-*.pcap
-*.cookie
-*.log
-
 # Android / Gradle 构建产物
 .gradle/
 build/

@@ -208,10 +208,12 @@ private fun QueryCard(
                     }
                 },
                 supportingText = {
-                    Text(
-                        text = inputHint(state),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    inputHint(state)?.let { hint ->
+                        Text(
+                            text = hint,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -320,11 +322,11 @@ private fun OrderCard(
                         }
                     }
                 }
-                Text(
-                    "长按 CDK 可复制",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+//                Text(
+//                    "长按 CDK 可复制",
+//                    style = MaterialTheme.typography.bodySmall,
+//                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+//                )
 
                 FilledTonalButton(
                     onClick = { onOpenDownloads(cdk) },
@@ -334,11 +336,11 @@ private fun OrderCard(
                     Spacer(Modifier.width(8.dp))
                     Text("查看下载记录")
                 }
-                Text(
-                    "进入二级页面后查询该 CDK 的下载记录。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+//                Text(
+//                    "进入二级页面后查询该 CDK 的下载记录。",
+//                    style = MaterialTheme.typography.bodySmall,
+//                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+//                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -406,7 +408,7 @@ private fun RecoverCard(
                 Text("下载限额", style = MaterialTheme.typography.titleMedium)
             }
             Text(
-                "如果该 CDK 的下载次数已达上限，可以重置下载限额。操作立即生效，且不可撤销。",
+                "重置下载限额",
                 style = MaterialTheme.typography.bodyMedium,
             )
 
@@ -449,7 +451,7 @@ private fun RecoverCard(
                     }
                 }
                 Text(
-                    text = "将重置 CDK ${state.orderCdk} 的下载限额。",
+                    text = "将重置 ${state.orderCdk} 的下载限额。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontFamily = FontFamily.Monospace,
@@ -530,10 +532,10 @@ private fun TypeChoiceDialog(
         confirmButton = {
             Row {
                 TextButton(onClick = { onChoose(QueryType.ORDER_ID) }) {
-                    Text("按订单号")
+                    Text("订单号")
                 }
                 TextButton(onClick = { onChoose(QueryType.CDK) }) {
-                    Text("按 CDK")
+                    Text("CDK")
                 }
             }
         },
@@ -566,7 +568,7 @@ private fun RecoverConfirmDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = FontFamily.Monospace,
                 )
-                Text("该操作立即生效且不可撤销。")
+//                Text("该操作立即生效且不可撤销。")
             }
         },
         confirmButton = {
@@ -632,13 +634,13 @@ private fun InfoPairRow(
     }
 }
 
-private fun inputHint(state: MainUiState): String {
+private fun inputHint(state: MainUiState): String? {
     if (state.input.isBlank()) {
-        return "支持 24 位 CDK，或 WeN/ALN 开头的订单号"
+        return null
     }
     return when (state.detectedType) {
         QueryType.CDK -> "已识别为 CDK"
         QueryType.ORDER_ID -> "已识别为订单号"
-        else -> "无法自动识别，查询时会让你选择类型"
+        else -> "无法自动识别"
     }
 }

@@ -241,7 +241,7 @@ fun LoginScreen(
                 tonalElevation = 0.dp,
             ) {
                 Text(
-                    text = "将使用 GitHub 完成 ops 授权。登录凭据仅保存在本机，不会上传到其他服务。",
+                    text = "将使用 GitHub 完成 ops 授权。登录凭据加密保存在本机。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),

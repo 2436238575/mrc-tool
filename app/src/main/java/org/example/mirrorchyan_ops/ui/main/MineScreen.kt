@@ -152,7 +152,7 @@ private fun ProfileCard(
 
                     if (profile.permissions.isNotEmpty()) {
                         Text(
-                            text = "权限：${profile.permissions.joinToString("、")}",
+                            text = "权限： ${profile.permissions.joinToString("、")}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 3,
@@ -301,7 +301,7 @@ private fun AboutCard() {
             InfoLine("应用", "MirrorChyan")
             InfoLine("版本", BuildConfig.VERSION_NAME)
             Text(
-                "登录凭据使用 AndroidKeyStore 加密保存在本机；头像来自 GitHub 公开头像地址。",
+                "登录凭据使用 AndroidKeyStore 加密保存在本机",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -332,10 +332,6 @@ private fun InfoLine(label: String, value: String) {
 private fun permissionSummary(auth: AuthState.LoggedIn): String {
     val profile = auth.profile
     val roleText = profile.roles.joinToString(" / ").ifBlank { "ops" }
-    val permissionText = when {
-        !profile.hasKnownPermissions -> "权限待确认"
-        profile.canRecover() -> "可重置下载限额"
-        else -> "无重置下载限额权限"
-    }
-    return "角色 $roleText · $permissionText"
+
+    return "角色: $roleText"
 }

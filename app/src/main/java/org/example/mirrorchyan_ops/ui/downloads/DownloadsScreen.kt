@@ -144,14 +144,14 @@ fun DownloadsScreen(
 
                 state.logs != null -> {
                     val logs = state.logs.list.orEmpty()
-                    item {
-                        Text(
-                            text = "长按任意记录可隐藏或显示全部 IP 行",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+//                    item {
+//                        Text(
+//                            text = "长按任意记录可隐藏或显示全部 IP 行",
+//                            style = MaterialTheme.typography.bodySmall,
+//                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+//                            modifier = Modifier.fillMaxWidth(),
+//                        )
+//                    }
                     if (logs.isEmpty()) {
                         item {
                             Card(
