@@ -1,9 +1,11 @@
-"""Remove a near-white background from the source avatar and build an adaptive-icon foreground.
+"""Build an Android adaptive-icon foreground from a square avatar or a full-body sprite.
 
 Usage:
-    python tools/process_icon.py <source-image> <output-dir> [--background "#DFF5F3"]
+    python tools/process_icon.py <source-image> <output-dir> [--mode avatar|sprite]
 
-The source image is treated as untrusted input; this script only decodes it with Pillow.
+Adaptive icon geometry: the 108dp layer has a 72dp visible viewport in the centre, so
+previews crop the central 2/3 before applying the launcher mask. The source image is
+treated as untrusted input; this script only decodes it with Pillow.
 """
 
 from __future__ import annotations
@@ -14,6 +16,9 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+
+CANVAS_SIZE = 432
+VIEWPORT_RATIO = 2 / 3  # 72dp visible area of the 108dp adaptive-icon layer
 
 
 def background_mask(rgb: np.ndarray, threshold: int = 232) -> np.ndarray:
@@ -70,9 +75,38 @@ def cutout(source: Path) -> Image.Image:
     return rgba.crop(rgba.getbbox())
 
 
-def build_foreground(
+def load_avatar_source(source: Path) -> Image.Image:
+    """Transparent avatars are used as-is; opaque ones get their white background removed."""
+    image = Image.open(source).convert("RGBA")
+    alpha = np.asarray(image.getchannel("A"))
+    if alpha.min() < 250:
+        return image
+    return cutout(source)
+
+
+def build_avatar_foreground(
+    image: Image.Image,
+    canvas_size: int = CANVAS_SIZE,
+    overscan: int = 0,
+) -> Image.Image:
+    """Fill the 72dp visible viewport with the square avatar (whole image, circular-crop ready)."""
+    viewport = round(canvas_size * VIEWPORT_RATIO) + overscan
+    scale = viewport / max(image.width, image.height)
+    resized = image.resize(
+        (max(1, round(image.width * scale)), max(1, round(image.height * scale))),
+        Image.Resampling.LANCZOS,
+    )
+    canvas = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+    canvas.alpha_composite(
+        resized,
+        ((canvas_size - resized.width) // 2, (canvas_size - resized.height) // 2),
+    )
+    return canvas
+
+
+def build_sprite_foreground(
     cut: Image.Image,
-    canvas_size: int = 432,
+    canvas_size: int = CANVAS_SIZE,
     safe_ratio: float = 0.62,
     offset_x: int = 0,
     offset_y: int = 0,
@@ -104,43 +138,54 @@ def build_foreground(
     return canvas
 
 
-def preview(foreground: Image.Image, background: str, circular: bool, size: int = 512) -> Image.Image:
-    image = Image.new("RGBA", foreground.size, background)
-    image.alpha_composite(foreground)
-    image = image.resize((size, size), Image.Resampling.LANCZOS).convert("RGB")
-    if circular:
-        mask = Image.new("L", (size, size), 0)
-        ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
-        result = Image.new("RGB", (size, size), (255, 255, 255))
-        result.paste(image, (0, 0), mask)
-        return result
-    return image
+def visible_viewport(foreground: Image.Image) -> Image.Image:
+    margin = round(foreground.width * (1 - VIEWPORT_RATIO) / 2)
+    return foreground.crop(
+        (margin, margin, foreground.width - margin, foreground.height - margin)
+    )
+
+
+def preview(foreground: Image.Image, background: str, size: int = 512) -> Image.Image:
+    """Simulate the launcher: crop the 72dp viewport, composite on the icon background, mask to a circle."""
+    visible = visible_viewport(foreground).resize((size, size), Image.Resampling.LANCZOS)
+    image = Image.new("RGBA", (size, size), background)
+    image.alpha_composite(visible)
+
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
+    result = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    result.paste(image, (0, 0), mask)
+    return result
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--mode", choices=["avatar", "sprite"], default="avatar")
     parser.add_argument("--background", default="#CDEDE8")
     parser.add_argument("--background-dark", default="#173534")
-    parser.add_argument("--offset-x", type=int, default=0)
-    parser.add_argument("--offset-y", type=int, default=0)
+    parser.add_argument("--overscan", type=int, default=0, help="avatar: extra pixels beyond the 72dp viewport")
+    parser.add_argument("--safe-ratio", type=float, default=0.62, help="sprite: max subject size relative to 108dp")
+    parser.add_argument("--offset-x", type=int, default=0, help="sprite: horizontal shift in layer pixels")
+    parser.add_argument("--offset-y", type=int, default=0, help="sprite: vertical shift in layer pixels")
     args = parser.parse_args()
 
     args.output.mkdir(parents=True, exist_ok=True)
-    cut = cutout(args.source)
-    foreground = build_foreground(
-        cut,
-        offset_x=args.offset_x,
-        offset_y=args.offset_y,
-    )
+    if args.mode == "avatar":
+        foreground = build_avatar_foreground(load_avatar_source(args.source), overscan=args.overscan)
+    else:
+        foreground = build_sprite_foreground(
+            cutout(args.source),
+            safe_ratio=args.safe_ratio,
+            offset_x=args.offset_x,
+            offset_y=args.offset_y,
+        )
 
-    cut.save(args.output / "cutout.png")
     foreground.save(args.output / "foreground.png")
-    preview(foreground, args.background, circular=False).save(args.output / "preview.png")
-    preview(foreground, args.background, circular=True).save(args.output / "preview-circle.png")
-    preview(foreground, args.background_dark, circular=True).save(args.output / "preview-circle-dark.png")
-    print(f"cutout: {cut.width}x{cut.height}, foreground: {foreground.width}x{foreground.height}")
+    preview(foreground, args.background).save(args.output / "preview.png")
+    preview(foreground, args.background_dark).save(args.output / "preview-dark.png")
+    print(f"foreground: {foreground.width}x{foreground.height}")
 
 
 if __name__ == "__main__":
