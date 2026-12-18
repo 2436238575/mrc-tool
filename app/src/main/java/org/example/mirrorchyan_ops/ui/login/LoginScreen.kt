@@ -15,6 +15,14 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import com.google.gson.Gson
+import org.example.mirrorchyan_ops.ui.common.rememberM3Motion
 import org.example.mirrorchyan_ops.ui.main.MainUiState
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -248,98 +257,155 @@ fun LoginScreen(
                 )
             }
 
-            Box(modifier = Modifier.weight(1f)) {
-                AndroidView(
-                    factory = { webView },
-                    modifier = Modifier.fillMaxSize(),
-                )
+            LoginWebPane(
+                webView = webView,
+                progress = progress,
+                loginInProgress = state.loginInProgress,
+                loginError = state.loginError,
+                onRetry = {
+                    onClearError()
+                    progress = 0f
+                    webView.loadUrl(LOGIN_URL)
+                },
+                onClose = onClose,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
 
-                if (progress < 1f) {
-                    LinearWavyProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.TopCenter),
-                    )
-                }
+@Composable
+private fun LoginWebPane(
+    webView: WebView,
+    progress: Float,
+    loginInProgress: Boolean,
+    loginError: String?,
+    onRetry: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val motion = rememberM3Motion()
 
-                if (state.loginInProgress) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.42f)),
-                        contentAlignment = Alignment.Center,
+    Box(modifier = modifier) {
+        AndroidView(
+            factory = { webView },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        AnimatedVisibility(
+            visible = progress < 1f,
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter),
+            enter = fadeIn(animationSpec = motion.defaultEffects),
+            exit = fadeOut(animationSpec = motion.fastEffects),
+        ) {
+            LinearWavyProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = loginInProgress,
+            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(animationSpec = motion.defaultEffects),
+            exit = fadeOut(animationSpec = motion.fastEffects),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.42f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    modifier = Modifier.animateEnterExit(
+                        enter = scaleIn(
+                            animationSpec = motion.defaultSpatial,
+                            initialScale = 0.88f,
+                        ),
+                        exit = scaleOut(
+                            animationSpec = motion.fastSpatial,
+                            targetScale = 0.88f,
+                        ),
+                    ),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Surface(
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(28.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                LoadingIndicator(Modifier.size(48.dp))
-                                Text(
-                                    "正在完成登录…",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(
-                                    "正在换取 ops 会话，请稍候。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        LoadingIndicator(Modifier.size(48.dp))
+                        Text(
+                            "正在完成登录…",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            "正在换取 ops 会话，请稍候。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
+            }
+        }
 
-                state.loginError?.let { message ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        contentAlignment = Alignment.BottomCenter,
+        AnimatedContent(
+            targetState = loginError,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp),
+            transitionSpec = {
+                // 错误卡片出现/消失时高度会变，保留尺寸过渡，让底部卡片平滑长出。
+                motion.contentTransform(
+                    enter = slideInVertically(
+                        animationSpec = motion.defaultSpatialOffset,
+                        initialOffsetY = { height -> height / 2 },
+                    ) + fadeIn(animationSpec = motion.defaultEffects),
+                    exit = slideOutVertically(
+                        animationSpec = motion.fastSpatialOffset,
+                        targetOffsetY = { height -> height / 2 },
+                    ) + fadeOut(animationSpec = motion.fastEffects),
+                )
+            },
+            contentAlignment = Alignment.BottomCenter,
+            contentKey = { it != null },
+            label = "LoginError",
+        ) { message ->
+            if (message != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            ),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(Icons.Outlined.ErrorOutline, contentDescription = null)
-                                    Text("登录失败", style = MaterialTheme.typography.titleSmall)
-                                }
-                                Text(
-                                    text = message,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 4,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(
-                                        onClick = {
-                                            onClearError()
-                                            progress = 0f
-                                            webView.loadUrl(LOGIN_URL)
-                                        }
-                                    ) {
-                                        Text("重试")
-                                    }
-                                    TextButton(onClick = onClose) {
-                                        Text("关闭")
-                                    }
-                                }
+                            Icon(Icons.Outlined.ErrorOutline, contentDescription = null)
+                            Text("登录失败", style = MaterialTheme.typography.titleSmall)
+                        }
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = onRetry) {
+                                Text("重试")
+                            }
+                            TextButton(onClick = onClose) {
+                                Text("关闭")
                             }
                         }
                     }

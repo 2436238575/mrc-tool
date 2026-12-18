@@ -6,6 +6,7 @@
 package org.example.mirrorchyan_ops.ui.main
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
@@ -40,13 +43,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import org.example.mirrorchyan_ops.BuildConfig
 import org.example.mirrorchyan_ops.data.auth.AuthState
 import org.example.mirrorchyan_ops.ui.common.cardWidth
+import org.example.mirrorchyan_ops.ui.common.rememberM3Motion
 
 @Composable
 fun MineScreen(
@@ -55,11 +62,13 @@ fun MineScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     onLoginClick: () -> Unit,
     onLogoutClick: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
+        state = listState,
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -89,6 +98,8 @@ private fun ProfileCard(
     onLoginClick: () -> Unit,
     onLogoutClick: () -> Unit,
 ) {
+    val motion = rememberM3Motion()
+
     Card(
         modifier = Modifier.cardWidth(),
         shape = MaterialTheme.shapes.large,
@@ -96,100 +107,106 @@ private fun ProfileCard(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            when (auth) {
-                AuthState.Checking -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        AvatarPlaceholder(showLock = false)
-                        Column {
-                            Text("正在检查登录态", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "正在读取本机加密凭据",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+        Column(modifier = Modifier.padding(20.dp)) {
+            AnimatedContent(
+                targetState = auth,
+                transitionSpec = { motion.fadeThrough() },
+                contentKey = { it::class },
+                label = "AuthState",
+            ) { current ->
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    when (current) {
+                        AuthState.Checking -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                AvatarPlaceholder(showLock = false)
+                                Column {
+                                    Text("正在检查登录态", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "正在读取本机加密凭据",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            LoadingIndicator(Modifier.size(24.dp))
                         }
-                    }
-                    LoadingIndicator(Modifier.size(24.dp))
-                }
 
-                is AuthState.LoggedIn -> {
-                    val profile = auth.profile
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        GitHubAvatar(
-                            username = profile.username,
-                            displayName = profile.displayName,
-                        )
-                        Column(Modifier.weight(1f)) {
+                        is AuthState.LoggedIn -> {
+                            val profile = current.profile
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                GitHubAvatar(
+                                    username = profile.username,
+                                    displayName = profile.displayName,
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = profile.displayName ?: profile.username ?: "已登录 ops",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = profile.username?.let { "@$it" } ?: "ops 账号",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
                             Text(
-                                text = profile.displayName ?: profile.username ?: "已登录 ops",
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = profile.username?.let { "@$it" } ?: "ops 账号",
+                                text = permissionSummary(current),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+
+                            if (profile.permissions.isNotEmpty()) {
+                                Text(
+                                    text = "权限： ${profile.permissions.joinToString("、")}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(onClick = onLoginClick) {
+                                    Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("重新登录")
+                                }
+                                TextButton(onClick = onLogoutClick) {
+                                    Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("退出登录")
+                                }
+                            }
+                        }
+
+                        AuthState.LoggedOut -> {
+                            LoginPrompt(
+                                title = "未登录 ops",
+                                description = "登录后可查看 CDK 下载记录，并在权限允许时重置下载限额。",
+                                buttonText = "使用 GitHub 登录",
+                                onLoginClick = onLoginClick,
+                            )
+                        }
+
+                        is AuthState.Expired -> {
+                            LoginPrompt(
+                                title = "登录已过期",
+                                description = current.message,
+                                buttonText = "重新登录",
+                                onLoginClick = onLoginClick,
+                            )
                         }
                     }
-
-                    Text(
-                        text = permissionSummary(auth),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    if (profile.permissions.isNotEmpty()) {
-                        Text(
-                            text = "权限： ${profile.permissions.joinToString("、")}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = onLoginClick) {
-                            Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("重新登录")
-                        }
-                        TextButton(onClick = onLogoutClick) {
-                            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("退出登录")
-                        }
-                    }
-                }
-
-                AuthState.LoggedOut -> {
-                    LoginPrompt(
-                        title = "未登录 ops",
-                        description = "登录后可查看 CDK 下载记录，并在权限允许时重置下载限额。",
-                        buttonText = "使用 GitHub 登录",
-                        onLoginClick = onLoginClick,
-                    )
-                }
-
-                is AuthState.Expired -> {
-                    LoginPrompt(
-                        title = "登录已过期",
-                        description = auth.message,
-                        buttonText = "重新登录",
-                        onLoginClick = onLoginClick,
-                    )
                 }
             }
         }
@@ -229,9 +246,18 @@ private fun GitHubAvatar(
     username: String?,
     displayName: String?,
 ) {
+    val context = LocalContext.current
     val avatarUrl = remember(username) {
         username?.takeIf { it.isNotBlank() }
             ?.let { "https://github.com/${Uri.encode(it)}.png?size=256" }
+    }
+    val avatarRequest = remember(avatarUrl, context) {
+        avatarUrl?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .crossfade(true)
+                .build()
+        }
     }
     val initial = (displayName ?: username)
         ?.trim()
@@ -252,9 +278,9 @@ private fun GitHubAvatar(
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
-        if (avatarUrl != null) {
+        if (avatarRequest != null) {
             AsyncImage(
-                model = avatarUrl,
+                model = avatarRequest,
                 contentDescription = "GitHub 头像",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,

@@ -6,6 +6,10 @@ package org.example.mirrorchyan_ops.ui.downloads
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,16 +34,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.onLongClick
@@ -53,6 +60,8 @@ import org.example.mirrorchyan_ops.ui.common.ErrorCard
 import org.example.mirrorchyan_ops.ui.common.cardWidth
 import org.example.mirrorchyan_ops.ui.common.formatBytes
 import org.example.mirrorchyan_ops.ui.common.formatTime
+import org.example.mirrorchyan_ops.ui.common.m3AnimateItem
+import org.example.mirrorchyan_ops.ui.common.rememberM3Motion
 import org.example.mirrorchyan_ops.ui.main.MainUiState
 
 @Composable
@@ -67,6 +76,10 @@ fun DownloadsScreen(
     onLoad: (String) -> Unit,
 ) {
     val isLoggedIn = state.auth is AuthState.LoggedIn
+    val motion = rememberM3Motion()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        state = rememberTopAppBarState(),
+    )
 
     LaunchedEffect(cdk, isLoggedIn) {
         if (isLoggedIn) onLoad(cdk)
@@ -78,30 +91,29 @@ fun DownloadsScreen(
         modifier = Modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("下载记录")
-                        Text(
-                            text = cdk,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+            MediumFlexibleTopAppBar(
+                title = { Text("下载记录") },
+                subtitle = {
+                    Text(
+                        text = cdk,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
                     }
                 },
+                scrollBehavior = scrollBehavior,
             )
         },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -113,49 +125,49 @@ fun DownloadsScreen(
         ) {
             when {
                 state.auth is AuthState.Checking -> {
-                    item {
-                        LoadingCard("正在检查登录态…")
+                    item(key = "checking") {
+                        LoadingCard(
+                            text = "正在检查登录态…",
+                            modifier = m3AnimateItem(motion),
+                        )
                     }
                 }
 
                 state.auth !is AuthState.LoggedIn -> {
-                    item {
+                    item(key = "login") {
                         LoginRequiredCard(
                             auth = state.auth,
                             onLoginClick = onLoginClick,
+                            modifier = m3AnimateItem(motion),
                         )
                     }
                 }
 
                 state.isFetchingLogs || (state.logs == null && state.logsError == null) -> {
-                    item {
-                        LoadingCard("正在加载下载记录…")
+                    item(key = "loading") {
+                        LoadingCard(
+                            text = "正在加载下载记录…",
+                            modifier = m3AnimateItem(motion),
+                        )
                     }
                 }
 
                 state.logsError != null -> {
-                    item {
+                    item(key = "error") {
                         ErrorCard(
                             message = state.logsError,
                             onRetry = onRetry,
+                            modifier = m3AnimateItem(motion),
                         )
                     }
                 }
 
                 state.logs != null -> {
                     val logs = state.logs.list.orEmpty()
-//                    item {
-//                        Text(
-//                            text = "长按任意记录可隐藏或显示全部 IP 行",
-//                            style = MaterialTheme.typography.bodySmall,
-//                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-//                            modifier = Modifier.fillMaxWidth(),
-//                        )
-//                    }
                     if (logs.isEmpty()) {
-                        item {
+                        item(key = "empty") {
                             Card(
-                                modifier = Modifier.cardWidth(),
+                                modifier = m3AnimateItem(motion).cardWidth(),
                                 shape = MaterialTheme.shapes.large,
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -171,12 +183,16 @@ fun DownloadsScreen(
                     } else {
                         itemsIndexed(
                             items = logs,
-                            key = { index, log -> log.id ?: index.toLong() },
+                            // id 缺失时退回内容特征，避免多条记录撞 key 导致条目重建与动画抖动。
+                            key = { index, log ->
+                                log.id ?: "${log.resource}|${log.createdAt}|${log.ip}|$index"
+                            },
                         ) { _, log ->
                             DownloadLogCard(
                                 log = log,
                                 ipHidden = state.ipsHidden,
                                 onToggleIp = onToggleIp,
+                                modifier = m3AnimateItem(motion),
                             )
                         }
                     }
@@ -187,9 +203,12 @@ fun DownloadsScreen(
 }
 
 @Composable
-private fun LoadingCard(text: String) {
+private fun LoadingCard(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
     Card(
-        modifier = Modifier.cardWidth(),
+        modifier = modifier.cardWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -210,9 +229,10 @@ private fun LoadingCard(text: String) {
 private fun LoginRequiredCard(
     auth: AuthState,
     onLoginClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = Modifier.cardWidth(),
+        modifier = modifier.cardWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = if (auth is AuthState.Expired) {
@@ -269,12 +289,14 @@ private fun DownloadLogCard(
     log: DownloadLog,
     ipHidden: Boolean,
     onToggleIp: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
+    val motion = rememberM3Motion()
     val toggleLabel = if (ipHidden) "显示全部 IP" else "隐藏全部 IP"
 
     Card(
-        modifier = Modifier
+        modifier = modifier
             .cardWidth()
             .pointerInput(ipHidden) {
                 detectTapGestures(
@@ -324,7 +346,17 @@ private fun DownloadLogCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            AnimatedVisibility(visible = !ipHidden) {
+            AnimatedVisibility(
+                visible = !ipHidden,
+                enter = expandVertically(
+                    animationSpec = motion.defaultSpatialSize,
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(animationSpec = motion.defaultEffects),
+                exit = shrinkVertically(
+                    animationSpec = motion.defaultSpatialSize,
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(animationSpec = motion.fastEffects),
+            ) {
                 Text(
                     text = "IP：${log.ip?.takeIf { it.isNotBlank() } ?: "—"}",
                     style = MaterialTheme.typography.bodySmall,
